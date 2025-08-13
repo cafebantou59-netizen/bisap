@@ -1,0 +1,293 @@
+import React, { useEffect, useMemo, useState } from "react";
+import { motion, AnimatePresence } from "framer-motion";
+import { ShoppingCart, Trash2, Minus, Plus, Search, Filter, CheckCircle2, X, Package } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Card, CardHeader, CardTitle, CardContent, CardFooter } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { Badge } from "@/components/ui/badge";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Separator } from "@/components/ui/separator";
+
+// --- Jeu de données démo (vous pouvez remplacer par une API) ---
+const DEMO_PRODUITS = [
+  { id: 1, nom: "T-shirt Disck Man", prix: 12000, categorie: "Vêtements", stock: 26, image: "https://images.unsplash.com/photo-1512436991641-6745cdb1723f?q=80&w=1200&auto=format&fit=crop" },
+  { id: 2, nom: "Casquette Logo", prix: 8000, categorie: "Accessoires", stock: 40, image: "https://images.unsplash.com/photo-1520975682031-a4a42c2b63f2?q=80&w=1200&auto=format&fit=crop" },
+  { id: 3, nom: "Hoodie Édition Limitée", prix: 28000, categorie: "Vêtements", stock: 12, image: "https://images.unsplash.com/photo-1520975708797-2f3b1c6f327f?q=80&w=1200&auto=format&fit=crop" },
+  { id: 4, nom: "Sac Tote", prix: 10000, categorie: "Accessoires", stock: 33, image: "https://images.unsplash.com/photo-1614880353165-8c1e30a72357?q=80&w=1200&auto=format&fit=crop" },
+  { id: 5, nom: "Sneakers Urban", prix: 54000, categorie: "Chaussures", stock: 9, image: "https://images.unsplash.com/photo-1542291026-7eec264c27ff?q=80&w=1200&auto=format&fit=crop" },
+  { id: 6, nom: "Chaussettes Confort", prix: 3000, categorie: "Vêtements", stock: 120, image: "https://images.unsplash.com/photo-1608231387042-66d1773070a5?q=80&w=1200&auto=format&fit=crop" },
+];
+
+const CATEGORIES = ["Toutes", "Vêtements", "Accessoires", "Chaussures"]; 
+
+// --- Utilitaires ---
+const formatRWF = (n) => new Intl.NumberFormat("fr-RW", { style: "currency", currency: "RWF", maximumFractionDigits: 0 }).format(n);
+
+function useLocalStorage(key, initialValue) {
+  const [value, setValue] = useState(() => {
+    try {
+      const item = localStorage.getItem(key);
+      return item ? JSON.parse(item) : initialValue;
+    } catch {
+      return initialValue;
+    }
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem(key, JSON.stringify(value));
+    } catch {}
+  }, [key, value]);
+  return [value, setValue];
+}
+
+export default function AppVente() {
+  const [produits] = useState(DEMO_PRODUITS);
+  const [query, setQuery] = useState("");
+  const [categorie, setCategorie] = useState("Toutes");
+  const [tri, setTri] = useState("par-defaut");
+  const [panier, setPanier] = useLocalStorage("panier", []);
+  const [confirmation, setConfirmation] = useState(null);
+
+  // --- Filtres & tri ---
+  const produitsFiltres = useMemo(() => {
+    let list = produits.filter((p) =>
+      (categorie === "Toutes" || p.categorie === categorie) &&
+      p.nom.toLowerCase().includes(query.toLowerCase())
+    );
+    if (tri === "prix-asc") list.sort((a, b) => a.prix - b.prix);
+    if (tri === "prix-desc") list.sort((a, b) => b.prix - a.prix);
+    if (tri === "nom") list.sort((a, b) => a.nom.localeCompare(b.nom));
+    return list;
+  }, [produits, query, categorie, tri]);
+
+  // --- Panier ---
+  const total = useMemo(() => panier.reduce((s, l) => s + l.prix * l.qte, 0), [panier]);
+  const totalArticles = useMemo(() => panier.reduce((s, l) => s + l.qte, 0), [panier]);
+
+  function ajouterAuPanier(produit) {
+    setPanier((prev) => {
+      const exist = prev.find((l) => l.id === produit.id);
+      if (exist) {
+        return prev.map((l) => (l.id === produit.id ? { ...l, qte: Math.min(l.qte + 1, produit.stock) } : l));
+      }
+      return [...prev, { ...produit, qte: 1 }];
+    });
+  }
+
+  function changerQte(id, delta, stock) {
+    setPanier((prev) =>
+      prev
+        .map((l) => (l.id === id ? { ...l, qte: Math.max(1, Math.min(l.qte + delta, stock)) } : l))
+        .filter((l) => l.qte > 0)
+    );
+  }
+
+  function retirer(id) {
+    setPanier((prev) => prev.filter((l) => l.id !== id));
+  }
+
+  function viderPanier() {
+    setPanier([]);
+  }
+
+  // --- Paiement (démo) ---
+  const [enCours, setEnCours] = useState(false);
+  function payerDemo() {
+    if (panier.length === 0) return;
+    setEnCours(true);
+    setTimeout(() => {
+      setConfirmation({
+        id: Math.random().toString(36).slice(2, 10).toUpperCase(),
+        date: new Date().toLocaleString("fr-FR"),
+        montant: total,
+        articles: totalArticles,
+      });
+      viderPanier();
+      setEnCours(false);
+    }, 1200);
+  }
+
+  return (
+    <div className="min-h-screen bg-gradient-to-b from-slate-50 to-white text-slate-900">
+      <header className="sticky top-0 z-40 backdrop-blur bg-white/70 border-b">
+        <div className="max-w-6xl mx-auto p-4 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <Package className="w-7 h-7" />
+            <div>
+              <h1 className="font-bold text-xl">Boutique Express</h1>
+              <p className="text-xs text-slate-500">Modèle d'application de vente (FR)</p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 w-full max-w-xl">
+            <div className="relative w-full">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+              <Input
+                placeholder="Rechercher un produit..."
+                className="pl-9"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+              />
+            </div>
+            <Select value={categorie} onValueChange={setCategorie}>
+              <SelectTrigger className="w-40"><SelectValue placeholder="Catégorie" /></SelectTrigger>
+              <SelectContent>
+                {CATEGORIES.map((c) => (
+                  <SelectItem key={c} value={c}>{c}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Select value={tri} onValueChange={setTri}>
+              <SelectTrigger className="w-44"><SelectValue placeholder="Trier" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="par-defaut">Trier: Par défaut</SelectItem>
+                <SelectItem value="prix-asc">Prix: du - cher au + cher</SelectItem>
+                <SelectItem value="prix-desc">Prix: du + cher au - cher</SelectItem>
+                <SelectItem value="nom">Nom: A → Z</SelectItem>
+              </SelectContent>
+            </Select>
+
+            <Sheet>
+              <SheetTrigger asChild>
+                <Button variant="secondary" className="gap-2">
+                  <ShoppingCart className="w-4 h-4" />
+                  <span>Panier</span>
+                  <Badge className="ml-1" variant="secondary">{totalArticles}</Badge>
+                </Button>
+              </SheetTrigger>
+              <SheetContent className="w-full sm:max-w-md">
+                <SheetHeader>
+                  <SheetTitle>Votre panier</SheetTitle>
+                </SheetHeader>
+                <div className="mt-4 space-y-4">
+                  {panier.length === 0 && (
+                    <p className="text-sm text-slate-500">Aucun article. Ajoutez des produits pour commencer.</p>
+                  )}
+
+                  {panier.map((l) => (
+                    <Card key={l.id} className="shadow-sm">
+                      <CardContent className="p-4 flex gap-3">
+                        <img src={l.image} alt={l.nom} className="w-16 h-16 rounded-xl object-cover" />
+                        <div className="flex-1">
+                          <div className="flex items-start justify-between">
+                            <div>
+                              <p className="font-medium leading-tight">{l.nom}</p>
+                              <p className="text-xs text-slate-500">{l.categorie}</p>
+                            </div>
+                            <Button size="icon" variant="ghost" onClick={() => retirer(l.id)}>
+                              <Trash2 className="w-4 h-4" />
+                            </Button>
+                          </div>
+                          <div className="mt-2 flex items-center justify-between">
+                            <div className="flex items-center gap-2">
+                              <Button size="icon" variant="outline" onClick={() => changerQte(l.id, -1, l.stock)}><Minus className="w-4 h-4" /></Button>
+                              <span className="w-8 text-center">{l.qte}</span>
+                              <Button size="icon" variant="outline" onClick={() => changerQte(l.id, 1, l.stock)}><Plus className="w-4 h-4" /></Button>
+                              <span className="text-xs text-slate-500">Stock: {l.stock}</span>
+                            </div>
+                            <p className="font-semibold">{formatRWF(l.prix * l.qte)}</p>
+                          </div>
+                        </div>
+                      </CardContent>
+                    </Card>
+                  ))}
+                </div>
+
+                <Separator className="my-4" />
+
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between text-sm">
+                    <span>Sous-total</span>
+                    <span>{formatRWF(total)}</span>
+                  </div>
+                  <div className="flex items-center justify-between text-sm">
+                    <span>Frais</span>
+                    <span>{formatRWF(total > 0 ? 500 : 0)}</span>
+                  </div>
+                  <div className="flex items-center justify-between font-semibold">
+                    <span>Total</span>
+                    <span>{formatRWF(total + (total > 0 ? 500 : 0))}</span>
+                  </div>
+                </div>
+
+                <div className="mt-4 flex gap-2">
+                  <Button variant="outline" className="flex-1" onClick={viderPanier}>Vider</Button>
+                  <Button className="flex-1" disabled={panier.length === 0 || enCours} onClick={payerDemo}>
+                    {enCours ? "Traitement..." : "Payer (Démo)"}
+                  </Button>
+                </div>
+              </SheetContent>
+            </Sheet>
+          </div>
+        </div>
+      </header>
+
+      <main className="max-w-6xl mx-auto p-4">
+        <div className="mb-4 flex items-center gap-2 text-slate-500 text-sm">
+          <Filter className="w-4 h-4" />
+          <span>{produitsFiltres.length} produit(s) trouvé(s)</span>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          {produitsFiltres.map((p) => (
+            <motion.div key={p.id} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }}>
+              <Card className="overflow-hidden shadow-sm hover:shadow-md transition-shadow">
+                <div className="aspect-[4/3] overflow-hidden">
+                  <img src={p.image} alt={p.nom} className="w-full h-full object-cover" />
+                </div>
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-base flex items-center justify-between gap-2">
+                    <span className="truncate" title={p.nom}>{p.nom}</span>
+                    <Badge variant="secondary">{p.categorie}</Badge>
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="text-sm">
+                  <div className="flex items-center justify-between">
+                    <span className="font-semibold">{formatRWF(p.prix)}</span>
+                    <span className="text-xs text-slate-500">Stock: {p.stock}</span>
+                  </div>
+                </CardContent>
+                <CardFooter className="gap-2">
+                  <Button className="w-full" onClick={() => ajouterAuPanier(p)}>
+                    <ShoppingCart className="w-4 h-4 mr-2" /> Ajouter au panier
+                  </Button>
+                </CardFooter>
+              </Card>
+            </motion.div>
+          ))}
+        </div>
+      </main>
+
+      <AnimatePresence>
+        {confirmation && (
+          <Dialog open onOpenChange={() => setConfirmation(null)}>
+            <DialogContent className="sm:max-w-md">
+              <DialogHeader>
+                <DialogTitle>Paiement confirmé</DialogTitle>
+              </DialogHeader>
+              <div className="flex flex-col items-center text-center gap-2 py-4">
+                <CheckCircle2 className="w-10 h-10" />
+                <p className="text-sm text-slate-600">Merci pour votre achat !</p>
+                <div className="text-sm bg-slate-50 p-3 rounded-2xl w-full text-left">
+                  <p><span className="text-slate-500">Réf:</span> <strong>{confirmation.id}</strong></p>
+                  <p><span className="text-slate-500">Date:</span> {confirmation.date}</p>
+                  <p><span className="text-slate-500">Montant:</span> {formatRWF(confirmation.montant)}</p>
+                  <p><span className="text-slate-500">Articles:</span> {confirmation.articles}</p>
+                </div>
+                <Button onClick={() => setConfirmation(null)} className="mt-2">
+                  <X className="w-4 h-4 mr-2" /> Fermer
+                </Button>
+              </div>
+            </DialogContent>
+          </Dialog>
+        )}
+      </AnimatePresence>
+
+      <footer className="max-w-6xl mx-auto p-6 text-center text-xs text-slate-500">
+        © {new Date().getFullYear()} Boutique Express — Design par Feri-Nelwiss
+      </footer>
+    </div>
+  );
+}
